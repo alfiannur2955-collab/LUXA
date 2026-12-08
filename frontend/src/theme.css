@@ -1375,6 +1375,135 @@ body.is-d5-rotating * {
   border: 2px solid var(--sun);
 }
 
+/* Label arah lantai halus U · T · S · B (Konfirmasi & mode putar Utara) */
+.d5-cardinal-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.d5-cardinal-tag.is-north {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--sun) 75%, transparent);
+  background: color-mix(in srgb, var(--sun) 20%, var(--surface));
+}
+
+/* Gizmo rotasi 2-sumbu X (merah) & Y (hijau) di layar Konfirmasi */
+.d5-rot-handle {
+  width: 28px;
+  height: 28px;
+  cursor: grab;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 2px solid #ffffff;
+}
+
+.d5-rot-handle.is-axis-x {
+  background: #d9534f;
+  box-shadow: 0 2px 10px rgba(217, 83, 79, 0.45);
+}
+
+.d5-rot-handle.is-axis-y {
+  background: #2f9e62;
+  box-shadow: 0 2px 10px rgba(47, 158, 98, 0.45);
+}
+
+.d5-rot-handle.is-dragging {
+  cursor: grabbing;
+  transform-origin: center;
+}
+
+.d5-rot-badge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Kompas kiri + 2 tombol kecil putar model & utara di layar Konfirmasi */
+.confirm-compass-bar {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.confirm-compass-bar .compass {
+  position: static;
+}
+
+.confirm-rotate-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.confirm-rot-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.confirm-rot-btn:hover {
+  border-color: var(--sun);
+}
+
+.confirm-rot-btn.is-active {
+  border-color: var(--sun);
+  background: color-mix(in srgb, var(--sun) 22%, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sun) 35%, transparent);
+}
+
+.confirm-quick-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.confirm-rot-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.confirm-rot-field {
+  display: grid;
+  gap: 3px;
+}
+
 .prow {
   display: grid;
   grid-template-columns: 82px minmax(0, 1fr) auto;

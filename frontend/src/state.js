@@ -10,6 +10,8 @@ export function createDefaultConfig() {
       file: null,
       unit_mode: 'auto',
       up_axis: 'auto',
+      rotation_x_deg: 0.0,
+      rotation_y_deg: 0.0,
       z_ground_cutoff_m: 0.0,
       exterior_detection_mode: 'auto',
       outer_skin_only: true,
@@ -185,6 +187,7 @@ const initialState = {
   sunDomeRadiusM: null, // D1: meters, initialized once on model load and saved in .ottv.json
   sunDomeInitialRadiusM: null, // D1: reference initial radius (1.6 * halfPlanDiag rounded to 1 m) for log slider 0.2x..10x
   northRotateMode: false, // D2: floor ring + D5 drag handle active (toggle with R)
+  modelRotateMode: false, // Konfirmasi: gizmo 2-sumbu X/Y koreksi posisi/kemiringan model
   facadeFilter: 'all', // 'all' | 'selected_orientation' | 'sunlit_now'
   exposureData: null,
   exposureLoading: false,

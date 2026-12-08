@@ -59,6 +59,11 @@ export function installShortcuts({ getState, pieMenu, handlers }) {
         handlers.onCloseMaterialCatalog?.();
         return;
       }
+      if (s.modelRotateMode) {
+        e.preventDefault();
+        handlers.onToggleModelRotateMode?.(false);
+        return;
+      }
       if (s.northRotateMode) {
         e.preventDefault();
         handlers.onToggleNorthRotateMode?.(false);

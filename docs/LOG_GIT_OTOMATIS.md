@@ -1,9 +1,9 @@
 # Log Pengerjaan LUXA (otomatis dari git)
 
-Dibuat 25 Nov 2026 11:10 WIB oleh `tools/log_pengerjaan.py`. Jangan edit manual; jalankan ulang skripnya.
+Dibuat 08 Dec 2026 11:55 WIB oleh `tools/log_pengerjaan.py`. Jangan edit manual; jalankan ulang skripnya.
 Ringkasan naratif dan angka hasil ada di `docs/LOG_PENGERJAAN.md`.
 
-Total 245 commit dalam 5 hari kerja.
+Total 251 commit dalam 6 hari kerja.
 
 | Tanggal | Commit | Jam pertama–terakhir (WIB) |
 |---|---|---|
@@ -11,7 +11,8 @@ Total 245 commit dalam 5 hari kerja.
 | Minggu, 22 Nov 2026 | 115 | 01:04–23:57 |
 | Senin, 23 Nov 2026 | 41 | 00:37–21:55 |
 | Selasa, 24 Nov 2026 | 30 | 01:35–23:40 |
-| Rabu, 25 Nov 2026 | 27 | 00:23–11:10 |
+| Rabu, 25 Nov 2026 | 31 | 00:23–12:30 |
+| Selasa, 8 Des 2026 | 2 | 11:44–11:55 |
 
 ## Sabtu, 21 Nov 2026
 
@@ -282,3 +283,14 @@ Total 245 commit dalam 5 hari kerja.
 | 10:58 | `f53214a` | test(engine): uji paritas rematerial frame_width_mm dan selaraskan field orientasi (C10) |
 | 11:02 | `11c6cf7` | docs(audit): analisis C5 skylight RTTV (U_s vs U_f) untuk keputusan pengguna |
 | 11:10 | `723508a` | test(synthetic): selaraskan rumus analitik expected.json dengan modul kaca virtual C1 |
+| 11:10 | `fcff149` | docs: catat tindak lanjut T5 (CI Excel, C1, C3, C4, C5, C8, C10) dan perbarui log git otomatis |
+| 11:41 | `0c107c6` | fix(viewer): rangka tidak lagi tampil bolong-bolong |
+| 12:10 | `1a66e03` | fix(viewer): rangka di belakang bidang kaca tidak lagi tampak terpotong |
+| 12:30 | `a859066` | fix(viewer): panel hasil tidak lagi menutupi mullion (sama seperti Inspeksi) |
+
+## Selasa, 8 Des 2026
+
+| Jam | Commit | Perubahan |
+|---|---|---|
+| 11:44 | `4415aa3` | fix(viewer): kirim mesh 100% utuh biner & tampilkan mullion bersih tanpa artefak |
+| 11:55 | `af0dee7` | feat(konfirmasi): tambah rotasi arah utara & koreksi posisi X/Y dengan gizmo 2-sumbu |

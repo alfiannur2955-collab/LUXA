@@ -81,6 +81,7 @@ import { loadUserName } from './ui/userName.js';
 import { togglePanelSelection } from './viewer/selection.js';
 import { SunDomeController } from './viewer/sundome.js';
 import { NorthRingController } from './viewer/northRing.js';
+import { ModelRotateGizmoController } from './viewer/modelRotateGizmo.js';
 import { exposureController } from './viewer/exposure.js';
 import {
   createSavedViewRecord,
@@ -297,14 +298,55 @@ function handleChangeSunDomeRadius(radiusM) {
   saveProjectAutosave(getState());
 }
 
+let _modelRotInspectTimer = null;
+
+function _wrapSignedDeg(deg) {
+  let d = Number(deg) || 0;
+  d = ((((d + 180) % 360) + 360) % 360) - 180;
+  if (Math.abs(d + 180) < 0.05) d = 180;
+  if (Math.abs(d) < 0.05) d = 0;
+  return Math.round(d * 10) / 10;
+}
+
 function handleToggleNorthRotateMode(force = null) {
   const s = getState();
   const next = force === null ? !s.northRotateMode : Boolean(force);
-  if (next === s.northRotateMode) return;
-  setState({ northRotateMode: next, openPopover: null });
+  if (next === s.northRotateMode && !(next && s.modelRotateMode)) return;
+  if (next && s.modelRotateMode) viewer.clearModelPreviewRotation();
+  setState({ northRotateMode: next, ...(next ? { modelRotateMode: false } : {}), openPopover: null });
   if (next) {
     showToast('Atur arah utara: tarik pegangan U atau klik angka sudut (Esc selesai).', 'ok', 3200);
   }
+}
+
+function handleToggleModelRotateMode(force = null) {
+  const s = getState();
+  const want = force === null ? !s.modelRotateMode : Boolean(force);
+  const next = want && s.step === 'confirm';
+  if (next === s.modelRotateMode && !(next && s.northRotateMode)) return;
+  if (!next) viewer.clearModelPreviewRotation();
+  setState({ modelRotateMode: next, ...(next ? { northRotateMode: false } : {}), openPopover: null });
+  if (next) {
+    showToast('Putar posisi model: tarik cincin merah (X) atau hijau (Y). Langkah 15°, tahan Shift = 1° (Esc selesai).', 'ok', 3600);
+  }
+}
+
+function handleChangeModelRotation(rxDeg, ryDeg) {
+  const rx = _wrapSignedDeg(rxDeg);
+  const ry = _wrapSignedDeg(ryDeg);
+  const sBefore = getState();
+  const manualGround = sBefore.confirm?.groundChoice === 'custom' || sBefore.confirm?.groundChoice === 'file_zero';
+  updateConfig((cfg) => {
+    cfg.model.rotation_x_deg = rx;
+    cfg.model.rotation_y_deg = ry;
+    if (!manualGround) cfg.model.z_ground_cutoff_m = 0.0;
+  });
+  saveProjectAutosave(getState());
+  if (_modelRotInspectTimer) window.clearTimeout(_modelRotInspectTimer);
+  _modelRotInspectTimer = window.setTimeout(() => {
+    _modelRotInspectTimer = null;
+    refreshInspectReadOnly();
+  }, 250);
 }
 
 function handleChangeSunDate(dateStr) {
@@ -768,6 +810,7 @@ async function runInspectAndOpenConfirm(
       sunDomeInitialRadiusM: initDomeR,
       sunDomeRadiusM: effectiveDomeR,
       northRotateMode: false,
+      modelRotateMode: false,
       needsRecompute: false,
       step: targetStep,
       loading: null,
@@ -1677,8 +1720,11 @@ function renderApp(state) {
   } else if (state.step === 'confirm') {
     frag.appendChild(
       renderConfirmScreen(state, {
-        onBackToUpload: () => setState({ step: 'upload' }),
+        onBackToUpload: () => setState({ step: 'upload', modelRotateMode: false, northRotateMode: false }),
         onRerender: () => setState({}),
+        onToggleModelRotateMode: (force) => handleToggleModelRotateMode(force === undefined ? null : force),
+        onToggleNorthRotateMode: (force) => handleToggleNorthRotateMode(force === undefined ? null : force),
+        onChangeModelRotation: (rx, ry) => handleChangeModelRotation(rx, ry),
         onChangeUnit: async (unitMode) => {
           updateConfig((cfg) => {
             cfg.model.unit_mode = unitMode;
@@ -1759,7 +1805,11 @@ function renderApp(state) {
         },
         onProceedToInspect: async () => {
           if (getState().proceedBusy) return;
-          setState({ proceedBusy: true });
+          if (_modelRotInspectTimer) {
+            window.clearTimeout(_modelRotInspectTimer);
+            _modelRotInspectTimer = null;
+          }
+          setState({ proceedBusy: true, modelRotateMode: false, northRotateMode: false });
           try {
             await refreshInspectReadOnly();
           } finally {
@@ -2198,6 +2248,7 @@ installShortcuts({
     },
     onFitCamera: handleFitCamera,
     onToggleNorthRotateMode: (force) => handleToggleNorthRotateMode(force === undefined ? null : force),
+    onToggleModelRotateMode: (force) => handleToggleModelRotateMode(force === undefined ? null : force),
     onChangeViewerMode: handleChangeViewerMode,
     onToggleOverlay: handleToggleOverlay,
     onToggleRttv: handleToggleRttv,
@@ -2233,6 +2284,14 @@ async function bootstrap() {
     onExitMode: () => handleToggleNorthRotateMode(false),
   });
   viewer.attachNorthRingController(northRingCtrl);
+
+  const modelRotCtrl = new ModelRotateGizmoController();
+  modelRotCtrl.setCallbacks({
+    onDragStateChange: (locked) => viewer.setInteractionLocked(locked),
+    onPreviewRotation: (dRx, dRy, center) => viewer.setModelPreviewRotation(dRx, dRy, center),
+    onCommitRotation: (rx, ry) => handleChangeModelRotation(rx, ry),
+  });
+  viewer.attachModelRotateController(modelRotCtrl);
   viewer.setOnCameraDirectionSettled((liveDir) => {
     const s = getState();
     if (s.cameraProjection !== 'elevation' && liveDir && liveDir !== s.cameraDirection) {

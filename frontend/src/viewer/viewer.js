@@ -207,6 +207,7 @@ class LuxaViewer {
     this.labelsOverlay = new ViewerLabelsOverlay();
     this.sunDomeController = null;
     this.northRingController = null;
+    this.modelRotateController = null;
     this.interactionLocked = false;
     this.controls = null;
     this.modelRoot = null;
@@ -222,6 +223,7 @@ class LuxaViewer {
     this.groundGroup = null;
     this.sunDomeGroup = null;
     this.northRingGroup = null;
+    this.modelRotateGroup = null;
     this.resizeObserver = null;
     this.rafId = null;
     this.lastModelKey = null;
@@ -285,12 +287,14 @@ class LuxaViewer {
     this.selectionGroup = new THREE.Group();
     this.sunDomeGroup = new THREE.Group();
     this.northRingGroup = new THREE.Group();
+    this.modelRotateGroup = new THREE.Group();
     this.scene.add(this.groundGroup);
     this.scene.add(this.modelRoot);
     this.scene.add(this.compareAltRoot);
     this.scene.add(this.selectionGroup);
     this.scene.add(this.sunDomeGroup);
     this.scene.add(this.northRingGroup);
+    this.scene.add(this.modelRotateGroup);
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => {
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -332,6 +336,9 @@ class LuxaViewer {
         if (this.northRingController && typeof this.northRingController.updateOverlay === 'function') {
           this.northRingController.updateOverlay(cam, this.lastWidth, this.lastHeight);
         }
+        if (this.modelRotateController && typeof this.modelRotateController.updateOverlay === 'function') {
+          this.modelRotateController.updateOverlay(cam, this.lastWidth, this.lastHeight);
+        }
       }
     };
     tick(performance.now());
@@ -351,6 +358,44 @@ class LuxaViewer {
     if (ctrl && typeof ctrl.attachGroup === 'function') {
       ctrl.attachGroup(this.northRingGroup);
     }
+  }
+
+  attachModelRotateController(ctrl) {
+    this._initThree();
+    this.modelRotateController = ctrl;
+    if (ctrl && typeof ctrl.attachGroup === 'function') {
+      ctrl.attachGroup(this.modelRotateGroup);
+    }
+  }
+
+  /**
+   * Pratinjau 60 FPS saat pengguna menarik gizmo X/Y di layar Konfirmasi.
+   * Memutar `modelRoot` di sekitar pusat bounding box tanpa membangun ulang geometri;
+   * otomatis direset ke identitas begitu hasil `inspect` baru datang dari engine.
+   */
+  setModelPreviewRotation(deltaRxDeg, deltaRyDeg, centerBackend) {
+    if (!this.modelRoot) return;
+    const drx = Number(deltaRxDeg) || 0;
+    const dry = Number(deltaRyDeg) || 0;
+    if (Math.abs(drx) < 1e-4 && Math.abs(dry) < 1e-4) {
+      this.clearModelPreviewRotation();
+      return;
+    }
+    const c = Array.isArray(centerBackend) ? toThreeCoords(centerBackend[0], centerBackend[1], centerBackend[2]) : new THREE.Vector3();
+    // Urutan rotasi identik dengan backend R_y(beta) * R_x(alpha) di koordinat Z-Up
+    const q = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler((drx * Math.PI) / 180, 0, (-dry * Math.PI) / 180, 'ZXY'),
+    );
+    this.modelRoot.quaternion.copy(q);
+    this.modelRoot.position.copy(c).sub(c.clone().applyQuaternion(q));
+    this.invalidate();
+  }
+
+  clearModelPreviewRotation() {
+    if (!this.modelRoot) return;
+    this.modelRoot.position.set(0, 0, 0);
+    this.modelRoot.quaternion.identity();
+    this.invalidate();
   }
 
   setInteractionLocked(locked) {
@@ -426,6 +471,9 @@ class LuxaViewer {
       }
       if (this.northRingController && typeof this.northRingController.mountOverlay === 'function') {
         this.northRingController.mountOverlay(this.overlayHost);
+      }
+      if (this.modelRotateController && typeof this.modelRotateController.mountOverlay === 'function') {
+        this.modelRotateController.mountOverlay(this.overlayHost);
       }
       if (showGizmo) {
         this.gizmo.mount(this.overlayHost);
@@ -815,6 +863,9 @@ class LuxaViewer {
     if (this.northRingController && typeof this.northRingController.sync === 'function') {
       this.northRingController.sync(state, bbox, tokens);
     }
+    if (this.modelRotateController && typeof this.modelRotateController.sync === 'function') {
+      this.modelRotateController.sync(state, bbox);
+    }
 
     // Update panel selection highlight & HTML glass label
     const selSummary = hasAnalysis
@@ -857,6 +908,10 @@ class LuxaViewer {
       selectedOrientation: state.selectedOrientation || null,
       isolatedOrientation: state.isolatedOrientation || null,
       zCut,
+      rotX: Number(state.config?.model?.rotation_x_deg || 0),
+      rotY: Number(state.config?.model?.rotation_y_deg || 0),
+      upAxis: state.config?.model?.up_axis || 'auto',
+      inspectSpan: Array.isArray(bbox?.span) ? bbox.span.join(',') : '',
       northDeg: mode === 'orientation' ? northDeg : 0,
       overrides: state.config?.roles?.group_category_overrides || {},
       disabled: state.config?.roles?.disabled_groups || [],
@@ -869,6 +924,7 @@ class LuxaViewer {
     }
     this.lastRenderKey = renderKey;
 
+    this.clearModelPreviewRotation();
     this._clearGroup(this.modelRoot);
     this._buildGroundPlane(bbox, zCut, tokens);
 

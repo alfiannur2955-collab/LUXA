@@ -120,6 +120,8 @@ class ModelConfig(BaseModel):
     file: Optional[str] = None
     unit_mode: Literal["auto", "m", "cm", "mm", "ft", "in"] = "auto"
     up_axis: Literal["auto", "Z", "Y"] = "auto"
+    rotation_x_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
+    rotation_y_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
     z_ground_cutoff_m: float = Field(default=0.0, ge=0.0, le=200.0)
     exterior_detection_mode: Literal["auto", "raycast", "radial", "all"] = "auto"
     outer_skin_only: bool = True
@@ -221,6 +223,8 @@ class ProjectConfig(BaseModel):
         return EnvelopeParameters(
             unit_mode=self.model.unit_mode,
             up_axis=self.model.up_axis,
+            rotation_x_deg=float(self.model.rotation_x_deg or 0.0),
+            rotation_y_deg=float(self.model.rotation_y_deg or 0.0),
             exterior_detection_mode=self.model.exterior_detection_mode,
             z_ground_cutoff_m=self.model.z_ground_cutoff_m,
             outer_skin_only=self.model.outer_skin_only,

@@ -89,6 +89,8 @@ def load_universal_model_stages_1_and_2(
     frame_width_threshold_m: float = 0.28,
     spandrel_height_threshold_m: float = 1.15,
     restore_filtered: Optional[List[str]] = None,
+    rotation_x_deg: float = 0.0,
+    rotation_y_deg: float = 0.0,
 ) -> Tuple[List[RawGroupMesh], Stage1GeometryAudit]:
     """
     Executes Stage 1 (Geometry, Unit & Axis Normalization) and Stage 2 (Layer::Material +
@@ -100,12 +102,16 @@ def load_universal_model_stages_1_and_2(
     split_tuple = tuple(sorted(groups_to_auto_split or []))
     restore_tuple = tuple(sorted(restore_filtered or []))
     restore_set = set(restore_tuple)
+    rot_x = float(rotation_x_deg or 0.0)
+    rot_y = float(rotation_y_deg or 0.0)
     cache_key = (
         abs_fp,
         mtime,
         fsize,
         unit_mode,
         up_axis,
+        round(rot_x, 3),
+        round(rot_y, 3),
         nurbs_u_div,
         nurbs_v_div,
         auto_split_merged_cw,
@@ -703,6 +709,24 @@ def load_universal_model_stages_1_and_2(
             rg.vertices[:, 2] = v[:, 1]
         audit.notes.append("Sumbu vertikal dikonversi dari Y-Up ke Z-Up.")
 
+    # Koreksi rotasi kemiringan/posisi model (X lalu Y di koordinat Z-Up, 0° = tanpa operasi).
+    has_user_rotation = abs(rot_x) > 1e-6 or abs(rot_y) > 1e-6
+    if has_user_rotation:
+        all_v_pre = np.vstack([rg.vertices for rg in raw_groups])
+        rot_center = 0.5 * (np.min(all_v_pre, axis=0) + np.max(all_v_pre, axis=0))
+        ax_rad = np.radians(rot_x)
+        ay_rad = np.radians(rot_y)
+        cx_r, sx_r = float(np.cos(ax_rad)), float(np.sin(ax_rad))
+        cy_r, sy_r = float(np.cos(ay_rad)), float(np.sin(ay_rad))
+        rx_m = np.array([[1.0, 0.0, 0.0], [0.0, cx_r, -sx_r], [0.0, sx_r, cx_r]], dtype=np.float64)
+        ry_m = np.array([[cy_r, 0.0, sy_r], [0.0, 1.0, 0.0], [-sy_r, 0.0, cy_r]], dtype=np.float64)
+        rot_m = ry_m @ rx_m
+        for rg in raw_groups:
+            rg.vertices = (rg.vertices - rot_center) @ rot_m.T + rot_center
+        if audit.bim_storeys:
+            audit.bim_storeys = []
+        audit.notes.append(f"Posisi model diputar koreksi X={rot_x:.1f}°, Y={rot_y:.1f}°.")
+
     all_v_raw = np.vstack([rg.vertices for rg in raw_groups])
     raw_min = np.min(all_v_raw, axis=0)
     raw_max = np.max(all_v_raw, axis=0)
@@ -800,7 +824,7 @@ def load_universal_model_stages_1_and_2(
     cy_raw = 0.5 * float(env_min[1] + env_max[1])
     audit.z_ground_offset_m = round(z_offset, 3)
 
-    if abs(z_offset) > 0.25:
+    if abs(z_offset) > (1e-4 if has_user_rotation else 0.25):
         for rg in raw_groups:
             rg.vertices[:, 2] -= z_offset
         for st in audit.bim_storeys:

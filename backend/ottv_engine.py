@@ -84,6 +84,8 @@ class EnvelopeParameters:
     # Stage 1: Universal Geometry, Unit & Axis Normalization
     unit_mode: str = "auto"  # 'auto' | 'm' | 'cm' | 'mm' | 'ft' | 'in'
     up_axis: str = "auto"    # 'auto' | 'Z' | 'Y'
+    rotation_x_deg: float = 0.0  # Koreksi putar model sekitar sumbu X (derajat, -180..180)
+    rotation_y_deg: float = 0.0  # Koreksi putar model sekitar sumbu Y (derajat, -180..180)
     z_ground_cutoff_m: float = 0.0  # Ground plane Z0 cutoff (excludes basement faces below Z0)
     restore_filtered: List[str] = field(default_factory=list)  # M4/M6: IDs of filtered_items to restore
     calculation_mode: str = "simulasi"  # 'sni' | 'simulasi'
@@ -2843,6 +2845,8 @@ def analyze_building_ottv(
         filepath=filepath,
         unit_mode=params.unit_mode,
         up_axis=params.up_axis,
+        rotation_x_deg=float(params.rotation_x_deg or 0.0),
+        rotation_y_deg=float(params.rotation_y_deg or 0.0),
         nurbs_u_div=params.nurbs_u_div,
         nurbs_v_div=params.nurbs_v_div,
         auto_split_merged_cw=params.auto_split_merged_cw,
@@ -3471,6 +3475,8 @@ def analyze_building_ottv(
         round(self_shade_reach, 2),
         params.unit_mode,
         params.up_axis,
+        round(float(params.rotation_x_deg or 0.0), 3),
+        round(float(params.rotation_y_deg or 0.0), 3),
         round(float(params.z_ground_cutoff_m), 3),
         bool(params.outer_skin_only),
         tuple(sorted(params.disabled_groups)),
@@ -4967,6 +4973,8 @@ def analyze_building_ottv(
             "floor_mode": params.floor_mode,
             "unit_mode": params.unit_mode,
             "up_axis": params.up_axis,
+            "rotation_x_deg": round(float(params.rotation_x_deg or 0.0), 1),
+            "rotation_y_deg": round(float(params.rotation_y_deg or 0.0), 1),
             "north_angle_deg": round(float(params.north_angle_deg), 1),
             "bounding_box": {
                 "min": [round(x_min_bldg, 2), round(y_min_bldg, 2), round(z_min_bldg, 2)],

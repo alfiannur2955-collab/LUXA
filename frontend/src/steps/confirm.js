@@ -75,16 +75,36 @@ function makeConfirmRow({ id, ok, label, value, sub, onToggleEdit, editorEl, alw
   editBtn.className = 'ghost ghost-sm';
   editBtn.textContent = openEditors.has(id) ? 'Selesai' : 'Ubah';
   editBtn.addEventListener('click', () => {
-    if (openEditors.has(id)) {
-      openEditors.delete(id);
-    } else {
+    const nextOpen = !openEditors.has(id);
+    if (nextOpen) {
       openEditors.add(id);
+    } else {
+      openEditors.delete(id);
     }
-    onToggleEdit();
+    onToggleEdit(nextOpen);
   });
 
   row.append(makeStatusIcon(ok), body, editBtn);
   return row;
+}
+
+function _fmtSignedDeg(deg) {
+  const n = Number(deg) || 0;
+  const sign = n > 0 ? '+' : '';
+  return Math.abs(n - Math.round(n)) < 0.05 ? `${sign}${Math.round(n)}°` : `${sign}${fmtId(n, 1)}°`;
+}
+
+function _wrapSignedDeg(deg) {
+  let d = Number(deg) || 0;
+  d = ((((d + 180) % 360) + 360) % 360) - 180;
+  if (Math.abs(d + 180) < 0.05) d = 180;
+  if (Math.abs(d) < 0.05) d = 0;
+  return Math.round(d * 10) / 10;
+}
+
+function _normNorthDeg(deg) {
+  const n = ((Number(deg) || 0) % 360 + 360) % 360;
+  return Math.round(n * 10) / 10;
 }
 
 export function renderConfirmScreen(state, handlers) {
@@ -102,16 +122,51 @@ export function renderConfirmScreen(state, handlers) {
   canvasHost.className = 'viewer-canvas-host';
   viewerStage.appendChild(canvasHost);
 
-  // Left compass
+  // Left compass + 2 tombol kecil untuk mengaktifkan rotasi posisi model (X/Y) & arah Utara
+  const compassBar = document.createElement('div');
+  compassBar.className = 'confirm-compass-bar';
+
   const compass = document.createElement('button');
   compass.type = 'button';
-  compass.className = 'glass compass compass-left compass-indicator compass-live';
-  const northDeg = Number(state.config?.settings?.north_angle_deg || 0);
+  compass.className = 'glass compass compass-indicator compass-live';
+  const northDeg = _normNorthDeg(state.config?.settings?.north_angle_deg || 0);
   compass.setAttribute('aria-label', `Kompas, utara proyek ${northDeg} derajat. Klik untuk menghadap utara`);
   compass.title = 'Klik: hadap utara';
   compass.innerHTML = compassDialSvg(viewer._compassDeg ?? northDeg);
   compass.addEventListener('click', () => viewer.faceNorth());
-  viewerStage.appendChild(compass);
+
+  const rotTools = document.createElement('div');
+  rotTools.className = 'confirm-rotate-tools';
+
+  const modelRotBtn = document.createElement('button');
+  modelRotBtn.type = 'button';
+  modelRotBtn.className = `glass confirm-rot-btn${state.modelRotateMode ? ' is-active' : ''}`;
+  modelRotBtn.setAttribute('aria-pressed', state.modelRotateMode ? 'true' : 'false');
+  modelRotBtn.setAttribute('aria-label', 'Putar posisi model di sumbu X atau Y');
+  modelRotBtn.title = 'Putar posisi model (X/Y)';
+  modelRotBtn.innerHTML = icon('cube', 16);
+  modelRotBtn.addEventListener('click', () => {
+    const next = !state.modelRotateMode;
+    if (next) openEditors.add('axis');
+    handlers.onToggleModelRotateMode?.(next);
+  });
+
+  const northRotBtn = document.createElement('button');
+  northRotBtn.type = 'button';
+  northRotBtn.className = `glass confirm-rot-btn${state.northRotateMode ? ' is-active' : ''}`;
+  northRotBtn.setAttribute('aria-pressed', state.northRotateMode ? 'true' : 'false');
+  northRotBtn.setAttribute('aria-label', 'Putar arah utara proyek (pintasan R)');
+  northRotBtn.title = 'Putar arah utara (R)';
+  northRotBtn.innerHTML = icon('rotateCw', 16);
+  northRotBtn.addEventListener('click', () => {
+    const next = !state.northRotateMode;
+    if (next) openEditors.add('north');
+    handlers.onToggleNorthRotateMode?.(next);
+  });
+
+  rotTools.append(modelRotBtn, northRotBtn);
+  compassBar.append(compass, rotTools);
+  viewerStage.appendChild(compassBar);
 
   viewerSec.appendChild(viewerStage);
 
@@ -243,8 +298,16 @@ export function renderConfirmScreen(state, handlers) {
     }),
   );
 
-  // Row 2: Sumbu atas
+  // Row 2: Posisi & sumbu atas (up_axis + rotasi koreksi X/Y)
   const upAxis = audit.applied_up_axis || 'Z';
+  const rotX = _wrapSignedDeg(state.config?.model?.rotation_x_deg || 0);
+  const rotY = _wrapSignedDeg(state.config?.model?.rotation_y_deg || 0);
+  const hasRot = Math.abs(rotX) >= 0.05 || Math.abs(rotY) >= 0.05;
+
+  const axisEditorWrap = document.createElement('div');
+  axisEditorWrap.style.display = 'grid';
+  axisEditorWrap.style.gap = '6px';
+
   const axisEditor = document.createElement('select');
   axisEditor.className = 'field-select';
   axisEditor.setAttribute('aria-label', 'Sumbu atas');
@@ -261,15 +324,80 @@ export function renderConfirmScreen(state, handlers) {
   }
   axisEditor.addEventListener('change', () => handlers.onChangeUpAxis(axisEditor.value));
 
+  const rotQuick = document.createElement('div');
+  rotQuick.className = 'confirm-quick-btns';
+  for (const [lbl, nextFn] of [
+    ['X −90°', () => handlers.onChangeModelRotation?.(_wrapSignedDeg(rotX - 90), rotY)],
+    ['X +90°', () => handlers.onChangeModelRotation?.(_wrapSignedDeg(rotX + 90), rotY)],
+    ['Y −90°', () => handlers.onChangeModelRotation?.(rotX, _wrapSignedDeg(rotY - 90))],
+    ['Y +90°', () => handlers.onChangeModelRotation?.(rotX, _wrapSignedDeg(rotY + 90))],
+    ['Balik 180°', () => handlers.onChangeModelRotation?.(_wrapSignedDeg(rotX + 180), rotY)],
+    ['Reset', () => handlers.onChangeModelRotation?.(0, 0)],
+  ]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ghost ghost-sm';
+    b.textContent = lbl;
+    if (lbl === 'Reset' && !hasRot) b.disabled = true;
+    b.addEventListener('click', nextFn);
+    rotQuick.appendChild(b);
+  }
+
+  const rotInputs = document.createElement('div');
+  rotInputs.className = 'confirm-rot-inputs';
+
+  const mkRotField = (labelTxt, val, onApply) => {
+    const f = document.createElement('label');
+    f.className = 'confirm-rot-field';
+    const sp = document.createElement('span');
+    sp.className = 'lbl';
+    sp.textContent = labelTxt;
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.min = '-180';
+    inp.max = '180';
+    inp.step = '1';
+    inp.className = 'field-input';
+    inp.value = String(val);
+    inp.setAttribute('aria-label', labelTxt);
+    inp.addEventListener('change', () => onApply(_wrapSignedDeg(Number(inp.value) || 0)));
+    f.append(sp, inp);
+    return f;
+  };
+  rotInputs.append(
+    mkRotField('Putar X (°)', rotX, (v) => handlers.onChangeModelRotation?.(v, rotY)),
+    mkRotField('Putar Y (°)', rotY, (v) => handlers.onChangeModelRotation?.(rotX, v)),
+  );
+
+  const rotHint = document.createElement('div');
+  rotHint.className = 'lbl';
+  rotHint.style.fontWeight = '500';
+  rotHint.textContent = 'Tarik cincin merah (X) / hijau (Y) di 3D (langkah 15°, tahan Shift = 1°).';
+
+  axisEditorWrap.append(axisEditor, rotQuick, rotInputs, rotHint);
+
+  const rotParts = [];
+  if (Math.abs(rotX) >= 0.05) rotParts.push(`X ${_fmtSignedDeg(rotX)}`);
+  if (Math.abs(rotY) >= 0.05) rotParts.push(`Y ${_fmtSignedDeg(rotY)}`);
+  const axisVal = rotParts.length ? `${upAxis} · Putar ${rotParts.join(', ')}` : upAxis;
+  const axisSub = hasRot
+    ? 'Posisi model disesuaikan · dimensi & muka tanah diperbarui otomatis.'
+    : state.config.model.up_axis === 'auto'
+      ? 'Sumber: konvensi format file'
+      : 'Sumber: pilihan kamu';
+
   card.appendChild(
     makeConfirmRow({
       id: 'axis',
       ok: true,
-      label: 'Sumbu atas',
-      value: upAxis,
-      sub: state.config.model.up_axis === 'auto' ? 'Sumber: konvensi format file' : 'Sumber: pilihan kamu',
-      onToggleEdit: rerender,
-      editorEl: axisEditor,
+      label: 'Sumbu atas & posisi',
+      value: axisVal,
+      sub: axisSub,
+      onToggleEdit: (isOpen) => {
+        handlers.onToggleModelRotateMode?.(isOpen);
+        rerender();
+      },
+      editorEl: axisEditorWrap,
     }),
   );
 
@@ -595,28 +723,58 @@ export function renderConfirmScreen(state, handlers) {
   );
 
   // Row 8: Arah utara
+  const northEditorWrap = document.createElement('div');
+  northEditorWrap.style.display = 'grid';
+  northEditorWrap.style.gap = '6px';
+
+  const northQuick = document.createElement('div');
+  northQuick.className = 'confirm-quick-btns';
+  for (const [lbl, nextDeg] of [
+    ['−90°', _normNorthDeg(northDeg - 90)],
+    ['+90°', _normNorthDeg(northDeg + 90)],
+    ['180°', _normNorthDeg(northDeg + 180)],
+    ['0°', 0],
+  ]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ghost ghost-sm';
+    b.textContent = lbl;
+    b.addEventListener('click', () => handlers.onChangeNorth(nextDeg));
+    northQuick.appendChild(b);
+  }
+
   const northEditor = document.createElement('input');
   northEditor.type = 'number';
   northEditor.min = '0';
-  northEditor.max = '359';
+  northEditor.max = '359.9';
   northEditor.step = '1';
   northEditor.className = 'field-input';
   northEditor.value = String(northDeg);
   northEditor.setAttribute('aria-label', 'Sudut arah utara (derajat)');
   northEditor.addEventListener('change', () => {
-    const deg = ((Number(northEditor.value) || 0) % 360 + 360) % 360;
+    const deg = _normNorthDeg(Number(northEditor.value) || 0);
     handlers.onChangeNorth(deg);
   });
+
+  const northHint = document.createElement('div');
+  northHint.className = 'lbl';
+  northHint.style.fontWeight = '500';
+  northHint.textContent = 'Atau tarik pegangan U pada cincin lantai 3D (pintasan R).';
+
+  northEditorWrap.append(northQuick, northEditor, northHint);
 
   card.appendChild(
     makeConfirmRow({
       id: 'north',
       ok: true,
       label: 'Arah utara',
-      value: `${fmtId(northDeg, 0)}° (sumbu +Y)`,
+      value: `${fmtId(northDeg, northDeg % 1 ? 1 : 0)}° (sumbu +Y)`,
       sub: 'Ubah sudut bila sumbu +Y model tidak menghadap utara.',
-      onToggleEdit: rerender,
-      editorEl: northEditor,
+      onToggleEdit: (isOpen) => {
+        handlers.onToggleNorthRotateMode?.(isOpen);
+        rerender();
+      },
+      editorEl: northEditorWrap,
     }),
   );
 

@@ -31,8 +31,10 @@ export class NorthRingController {
     this.labelWrap = null;
     this.labelBtn = null;
     this.inputEl = null;
+    this.cardinalEls = null; // { U, T, S, B } label lantai halus di Konfirmasi / mode putar Utara
 
     this.active = false;
+    this.showCardinals = false;
     this.editing = false;
     this.dragging = false;
     this.centerThree = new THREE.Vector3();
@@ -134,6 +136,25 @@ export class NorthRingController {
       this.labelBtn = lblBtn;
       this.inputEl = inp;
       this.layerEl.append(btn, lblWrap);
+
+      // Label arah lantai halus (U · T · S · B): selalu tampil di layar Konfirmasi, dan ikut berputar
+      // secara langsung saat sudut utara diubah.
+      this.cardinalEls = {};
+      for (const [code, offsetDeg] of [
+        ['U', 0],
+        ['T', 90],
+        ['S', 180],
+        ['B', 270],
+      ]) {
+        const el = document.createElement('span');
+        el.className = `d5-cardinal-tag${code === 'U' ? ' is-north' : ''}`;
+        el.textContent = code;
+        el.dataset.offsetDeg = String(offsetDeg);
+        el.style.display = 'none';
+        el.setAttribute('aria-hidden', 'true');
+        this.layerEl.appendChild(el);
+        this.cardinalEls[code] = el;
+      }
     }
     overlayHost.appendChild(this.layerEl);
   }
@@ -291,38 +312,52 @@ export class NorthRingController {
     }
     if (this.handleBtn) this.handleBtn.style.display = 'none';
     if (this.labelWrap) this.labelWrap.style.display = 'none';
+    if (this.cardinalEls && !this.showCardinals) {
+      for (const el of Object.values(this.cardinalEls)) el.style.display = 'none';
+    }
     if (this.editing) this._closeInlineInput();
   }
 
   sync(state, bbox, tokens) {
     if (!this.group) return;
     const isActive = Boolean(state.northRotateMode && bbox && state.step !== 'compare');
+    const showCardinals = Boolean(bbox && (isActive || state.step === 'confirm'));
     this.active = isActive;
+    this.showCardinals = showCardinals;
     if (!isActive && this.dragging) this._endDragVisuals();
+
+    if (bbox && showCardinals) {
+      const spanX = Math.max(2, Number(bbox.span?.[0] || 15));
+      const spanY = Math.max(2, Number(bbox.span?.[1] || 15));
+      const halfPlanDiag = 0.5 * Math.hypot(spanX, spanY);
+      this.ringRadius = Math.max(4, 1.15 * halfPlanDiag);
+      const zCut = Number(state.config?.model?.z_ground_cutoff_m ?? 0);
+      const cx = Number(bbox.center?.[0] || 0);
+      const cy = Number(bbox.center?.[1] || 0);
+      const baseZ = Math.max(Number(bbox.min?.[2] ?? 0), zCut);
+      this.centerThree.copy(toThreeCoords(cx, cy, baseZ));
+      this.currentDeg = normalizeAngle(state.config?.settings?.north_angle_deg ?? 0);
+      this._updateLabelText();
+    }
+
     if (!isActive) {
       if (this.lastSig !== 'hidden') {
         this._clear();
         this.lastSig = 'hidden';
       }
+      if (!showCardinals && this.cardinalEls) {
+        for (const el of Object.values(this.cardinalEls)) el.style.display = 'none';
+      }
       return;
     }
 
-    const spanX = Math.max(2, Number(bbox.span?.[0] || 15));
-    const spanY = Math.max(2, Number(bbox.span?.[1] || 15));
-    const halfPlanDiag = 0.5 * Math.hypot(spanX, spanY);
-    const radius = Math.max(4, 1.15 * halfPlanDiag);
-    this.ringRadius = radius;
-
+    const radius = this.ringRadius;
     const zCut = Number(state.config?.model?.z_ground_cutoff_m ?? 0);
     const cx = Number(bbox.center?.[0] || 0);
     const cy = Number(bbox.center?.[1] || 0);
     const baseZ = Math.max(Number(bbox.min?.[2] ?? 0), zCut);
-    const center = toThreeCoords(cx, cy, baseZ);
-    this.centerThree.copy(center);
-
-    const northDeg = normalizeAngle(state.config?.settings?.north_angle_deg ?? 0);
-    this.currentDeg = northDeg;
-    this._updateLabelText();
+    const center = this.centerThree;
+    const northDeg = this.currentDeg;
 
     const sig = JSON.stringify({
       cx,
@@ -418,6 +453,38 @@ export class NorthRingController {
     this.lastWidth = width;
     this.lastHeight = height;
     if (!this.handleBtn || !this.labelWrap || !camera || width <= 0 || height <= 0) return;
+
+    // Label arah lantai halus U · T · S · B (selalu tampil di Konfirmasi, serta T/S/B saat mode putar aktif)
+    if (this.cardinalEls) {
+      const rLab = this.ringRadius * (this.active ? 1.13 : 1.06);
+      for (const [code, el] of Object.entries(this.cardinalEls)) {
+        if (!this.showCardinals || (this.active && code === 'U')) {
+          el.style.display = 'none';
+          continue;
+        }
+        const off = Number(el.dataset.offsetDeg || 0);
+        const rad = ((this.currentDeg + off) * Math.PI) / 180;
+        const wx = this.centerThree.x + Math.sin(rad) * rLab;
+        const wz = this.centerThree.z - Math.cos(rad) * rLab;
+        this._projVec.set(wx, this.centerThree.y + 0.08, wz).project(camera);
+        const visC =
+          this._projVec.z >= -1 &&
+          this._projVec.z <= 1 &&
+          this._projVec.x >= -1.05 &&
+          this._projVec.x <= 1.05 &&
+          this._projVec.y >= -1.05 &&
+          this._projVec.y <= 1.05;
+        if (visC) {
+          const cx2 = (this._projVec.x * 0.5 + 0.5) * width;
+          const cy2 = (-this._projVec.y * 0.5 + 0.5) * height;
+          el.style.display = 'inline-flex';
+          el.style.transform = `translate3d(${cx2.toFixed(1)}px, ${cy2.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        } else {
+          el.style.display = 'none';
+        }
+      }
+    }
+
     if (!this.active) {
       this.handleBtn.style.display = 'none';
       this.labelWrap.style.display = 'none';

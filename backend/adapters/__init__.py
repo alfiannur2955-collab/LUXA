@@ -752,6 +752,8 @@ def build_staging_inspection_payload(
         filepath=filepath,
         unit_mode=m_cfg.unit_mode,
         up_axis=m_cfg.up_axis,
+        rotation_x_deg=float(getattr(m_cfg, "rotation_x_deg", 0.0) or 0.0),
+        rotation_y_deg=float(getattr(m_cfg, "rotation_y_deg", 0.0) or 0.0),
         nurbs_u_div=a_cfg.nurbs_u_div,
         nurbs_v_div=a_cfg.nurbs_v_div,
         auto_split_merged_cw=r_cfg.auto_split_merged_cw,
