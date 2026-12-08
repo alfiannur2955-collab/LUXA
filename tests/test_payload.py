@@ -27,6 +27,7 @@ from payload import ACTIVE_PANEL_FIELDS, REMATERIAL_FIELDS, slim_analysis, slim_
 from recommender import rematerial_analysis  # noqa: E402
 
 TWISTED = os.path.join(BACKEND_DIR, "samples", "Fasad_Tower_Twisted.3dm")
+ARCHICAD_HEAVY = os.path.join(ROOT_DIR, "fixtures", "tes objek archicad.3dm")
 NODE = os.environ.get("NODE_EXE") or shutil.which("node")
 SCRIPT = os.path.join(ROOT_DIR, "frontend", "scripts", "payload_roundtrip.mjs")
 
@@ -117,3 +118,83 @@ def test_rangka_twisted_dikirim_utuh_tidak_bolong(full):
     assert "Layer 01 :: CW_Vertical_Mullions" in names
     # 34.560 face quad → minimal 34.560 segitiga; tidak boleh dijarangkan
     assert n_tri >= 34_560, n_tri
+
+
+def test_preview_meshes_twisted_utuh_tidak_bolong():
+    """Layar Konfirmasi/Inspeksi (preview_meshes) tidak boleh memotong face per-stride:
+    mullion, transom, sirip peneduh, dan kaca harus terkirim 100% utuh."""
+    if not os.path.isfile(TWISTED):
+        pytest.skip("sampel twisted tidak ada")
+    from adapters import build_staging_inspection_payload
+    from config_schema import InspectRequest
+
+    insp = build_staging_inspection_payload(
+        filepath=TWISTED,
+        display_filename="Fasad_Tower_Twisted.3dm",
+        model_id="test_twisted",
+        config=InspectRequest(),
+    )
+    by_name = {pm["group_name"]: pm for pm in insp["preview_meshes"]}
+    # Setiap quad = 2 segitiga; semua grup harus 100% utuh tanpa pemotongan
+    assert len(by_name["Layer 01 :: CW_Vertical_Mullions"]["tris"]) == 15_744 * 2
+    assert len(by_name["Layer 01 :: CW_Horizontal_Transoms"]["tris"]) == 16_512 * 2
+    assert len(by_name["Layer 01 :: SkyGarden_CapitaSpring_Fins"]["tris"]) == 19_008 * 2
+    assert len(by_name["Layer 01 :: CW_Vision_Glass"]["tris"]) == 7_680 * 2
+
+
+def test_slim_inspect_biner_dan_roundtrip(tmp_path):
+    """slim_inspect mengemas preview_meshes sebagai biner f32u32-b64 agar tetap ramping meski 100% utuh."""
+    if not os.path.isfile(TWISTED):
+        pytest.skip("sampel twisted tidak ada")
+    from adapters import build_staging_inspection_payload
+    from config_schema import InspectRequest
+    from payload import slim_inspect
+
+    insp = build_staging_inspection_payload(
+        filepath=TWISTED,
+        display_filename="Fasad_Tower_Twisted.3dm",
+        model_id="test_twisted",
+        config=InspectRequest(),
+    )
+    slim = slim_inspect(insp)
+    assert slim["payload_format"] == "slim-1"
+    assert _size(slim) < 5_000_000
+    for pm in slim["preview_meshes"]:
+        assert pm["encoding"] == "f32u32-b64"
+        assert "face_ids" not in pm
+
+    if NODE:
+        sp, op = str(tmp_path / "slim_insp.json"), str(tmp_path / "out_insp.json")
+        with open(sp, "w", encoding="utf-8") as f:
+            json.dump(slim, f, ensure_ascii=False)
+        proc = subprocess.run([NODE, SCRIPT, "--inspect", sp, op], capture_output=True, text=True, timeout=120)
+        assert proc.returncode == 0, proc.stderr[-2000:]
+        out = json.load(open(op, encoding="utf-8"))
+        assert len(out["preview_meshes"]) == len(insp["preview_meshes"])
+        for a, b in zip(insp["preview_meshes"], out["preview_meshes"]):
+            assert b["group_name"] == a["group_name"]
+            assert b["tris"] == a["tris"]
+            assert len(b["vertices"]) == len(a["vertices"])
+
+
+def test_rangka_bim_berat_utuh_tanpa_batas():
+    """Model BIM padat (>48.000 face rangka, mis. tes objek archicad 156.832 quad) harus utuh di Inspeksi & Hasil."""
+    if not os.path.isfile(ARCHICAD_HEAVY):
+        pytest.skip("fixture archicad tidak ada")
+    from adapters import build_staging_inspection_payload
+    from config_schema import InspectRequest
+
+    insp = build_staging_inspection_payload(
+        filepath=ARCHICAD_HEAVY,
+        display_filename="tes objek archicad.3dm",
+        model_id="test_archicad_heavy",
+        config=InspectRequest(),
+    )
+    by_name = {pm["group_name"]: pm for pm in insp["preview_meshes"]}
+    assert len(by_name["Finish - Wall :: Metal - Aluminium"]["tris"]) == 156_832 * 2
+
+    p = EnvelopeParameters()
+    p.calculation_mode = "sni"
+    res = analyze_building_ottv(ARCHICAD_HEAVY, "tes objek archicad.3dm", p)
+    frame_by_name = {g["group_name"]: g for g in res["frame_elements"]}
+    assert len(frame_by_name["Finish - Wall :: Metal - Aluminium"]["faces"]) == 156_832 * 2

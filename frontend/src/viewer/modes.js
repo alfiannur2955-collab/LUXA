@@ -435,15 +435,20 @@ export function makeClassificationMaterial(category, tokens, { highlighted = fal
     color = tokens.wall;
   }
 
+  const isFrame = category === 'frame';
   return new THREE.MeshStandardMaterial({
     color: new THREE.Color(color),
     roughness: category === 'glazing' ? 0.25 : 0.72,
-    metalness: category === 'frame' ? 0.35 : 0.08,
+    metalness: isFrame ? 0.35 : 0.08,
     side: THREE.DoubleSide,
     transparent,
     opacity,
     // Kaca tidak menulis depth supaya rangka/peneduh di belakangnya tidak ikut terhapus.
     depthWrite: !(category === 'glazing' || category === 'composite_cw'),
+    // Bias depth tipis di panel non-rangka mencegah Z-fighting dengan mullion yang rata bidang tanpa menggeser geometri.
+    polygonOffset: !isFrame,
+    polygonOffsetFactor: !isFrame ? 1 : 0,
+    polygonOffsetUnits: !isFrame ? 1 : 0,
     emissive: highlighted ? new THREE.Color(tokens.sun) : new THREE.Color(0x000000),
     emissiveIntensity: highlighted ? 0.32 : 0.0,
   });
@@ -472,6 +477,9 @@ export function makeVertexColorMaterial({ transparent = false, opacity = 1.0, de
     transparent,
     opacity,
     depthWrite,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
 }
 
@@ -506,6 +514,9 @@ export function makeColorAccurateMaterial({ transparent = false, opacity = 1.0, 
     side: THREE.DoubleSide,
     transparent,
     depthWrite,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
     uniforms: {
       uOpacity: { value: opacity },
     },

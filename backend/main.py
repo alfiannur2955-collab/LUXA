@@ -17,7 +17,7 @@ All legacy endpoints (/api/analyze/preset, /api/analyze/upload, /api/analyze/com
 
 from __future__ import annotations
 
-from payload import slim_analysis, slim_rematerial
+from payload import slim_analysis, slim_inspect, slim_rematerial
 from collections import OrderedDict
 import hashlib
 import os
@@ -747,12 +747,12 @@ def inspect_model(
         ) if saved is not None else InspectRequest()
 
     try:
-        return build_staging_inspection_payload(
+        return slim_inspect(build_staging_inspection_payload(
             filepath=target_path,
             display_filename=target_name,
             model_id=model_id,
             config=eff_req,
-        )
+        ))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Gagal inspeksi model: {exc}") from exc
 

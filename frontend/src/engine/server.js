@@ -1,4 +1,4 @@
-import { applyRematerial, expandAnalysis, forgetInspect, memoInspect } from './payload.js';
+import { applyRematerial, expandAnalysis, expandInspect, forgetInspect, memoInspect } from './payload.js';
 /**
  * LUXA engine, server mode: talks to the FastAPI backend (backend/main.py).
  * Used for development with `npm run dev:server`. The default build uses the in-browser
@@ -71,7 +71,7 @@ export async function inspect(modelId, config, { userAnswers = {}, signal } = {}
       body: JSON.stringify(payload),
       signal,
     });
-    return _jsonOrThrow(res, 'Gagal memeriksa geometri model.');
+    return expandInspect(await _jsonOrThrow(res, 'Gagal memeriksa geometri model.'));
   });
 }
 

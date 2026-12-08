@@ -33,6 +33,34 @@ function decodeMesh(el) {
   return { group_name: el.group_name, vertices, faces };
 }
 
+function decodePreviewMesh(pm) {
+  if (!pm || pm.encoding !== 'f32u32-b64') return pm;
+  const v = new Float32Array(b64ToBuffer(pm.vertices_b64));
+  const t = new Uint32Array(b64ToBuffer(pm.tris_b64));
+  const vertices = new Array(v.length / 3);
+  for (let i = 0, j = 0; j < v.length; i += 1, j += 3) vertices[i] = [v[j], v[j + 1], v[j + 2]];
+  const tris = new Array(t.length / 3);
+  for (let i = 0, j = 0; j < t.length; i += 1, j += 3) tris[i] = [t[j], t[j + 1], t[j + 2]];
+  return {
+    group_id: pm.group_id,
+    group_name: pm.group_name,
+    category: pm.category,
+    enabled: pm.enabled,
+    vertices,
+    tris,
+  };
+}
+
+/** Hasil inspeksi ramping dari engine -> preview_meshes dibongkar ke array vertex & segitiga utuh. */
+export function expandInspect(result) {
+  if (!result || result.payload_format !== FORMAT || !Array.isArray(result.preview_meshes)) {
+    return result;
+  }
+  result.preview_meshes = result.preview_meshes.map(decodePreviewMesh);
+  delete result.payload_format;
+  return result;
+}
+
 function centroidOf(vs) {
   let x = 0;
   let y = 0;

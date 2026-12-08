@@ -887,33 +887,40 @@ def build_staging_inspection_payload(
             "z_range_m": [round(g_zmin, 2), round(g_zmax, 2)],
         })
 
-        # Lightweight preview mesh for 3D Inspection viewport (display only; area uses full mesh above)
-        max_prev_faces = 7000
-        stride = max(1, int(math.ceil(len(fs) / max_prev_faces))) if len(fs) > max_prev_faces else 1
-        fs_vis = fs[::stride]
-        uniq_v, inv = np.unique(fs_vis, return_inverse=True)
-        vs_compact = np.round(vs[uniq_v], 3)
-        fs_compact = inv.reshape(fs_vis.shape)
-
-        tris_out: List[List[int]] = []
-        face_ids_out: List[str] = []
-        for fi_local, f_row in enumerate(fs_compact):
-            orig_fi = fi_local * stride
-            f_key = f"{rg.group_id}-F{orig_fi + 1}"
-            tris_out.append([int(f_row[0]), int(f_row[1]), int(f_row[2])])
-            face_ids_out.append(f_key)
-            if f_row[2] != f_row[3]:
-                tris_out.append([int(f_row[0]), int(f_row[2]), int(f_row[3])])
-                face_ids_out.append(f_key)
+        # Preview mesh 100% utuh (tanpa pemotongan face/stride) untuk Konfirmasi & Inspeksi 3D.
+        # Vertex dilas per posisi 1 mm untuk efisiensi kirim (tampilan saja; hitungan memakai mesh mentah).
+        vs_arr = np.asarray(vs, dtype=np.float64)
+        fs_arr = np.asarray(fs, dtype=np.int64)
+        if len(vs_arr) > 0 and fs_arr.ndim == 2 and len(fs_arr) > 0:
+            vk = np.round(vs_arr / 1e-3).astype(np.int64)
+            uk, weld = np.unique(vk, axis=0, return_inverse=True)
+            fw = np.asarray(weld, dtype=np.int64).reshape(-1)[fs_arr]
+            used = np.unique(fw[:, :4] if fw.shape[1] >= 4 else fw)
+            remap = np.full(len(uk), -1, dtype=np.int64)
+            remap[used] = np.arange(len(used))
+            vs_compact = np.round(uk[used].astype(np.float64) * 1e-3, 3)
+            fr = remap[fw]
+            if fr.shape[1] >= 4:
+                is_q = fr[:, 2] != fr[:, 3]
+                if np.any(is_q):
+                    tris_arr = np.vstack([fr[:, :3], fr[is_q][:, [0, 2, 3]]])
+                else:
+                    tris_arr = fr[:, :3]
+            else:
+                tris_arr = fr[:, :3]
+            verts_out = vs_compact.tolist()
+            tris_out = tris_arr.tolist()
+        else:
+            verts_out = []
+            tris_out = []
 
         preview_meshes.append({
             "group_id": rg.group_id,
             "group_name": rg.group_name,
             "category": eff_cat,
             "enabled": is_enabled,
-            "vertices": vs_compact.tolist(),
+            "vertices": verts_out,
             "tris": tris_out,
-            "face_ids": face_ids_out,
         })
 
     max_dim = float(np.max(b_span))

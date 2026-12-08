@@ -1008,25 +1008,27 @@ class LuxaViewer {
         continue;
       }
 
-      const positions = new Float32Array(pm.vertices.length * 3);
-      for (let i = 0; i < pm.vertices.length; i += 1) {
-        const v = pm.vertices[i];
-        const [tx, ty, tz] = _coordsArr(v[0], v[1], v[2]);
-        positions[i * 3] = tx;
-        positions[i * 3 + 1] = ty;
-        positions[i * 3 + 2] = tz;
-      }
-      const indices = new Uint32Array(pm.tris.length * 3);
+      // Bangun segitiga non-indexed agar normal tiap bidang datar tetap tajam (tidak membulat di sudut 90°
+      // meski vertex dilas 1 mm untuk efisiensi kirim).
+      const positions = new Float32Array(pm.tris.length * 9);
+      let pOff = 0;
       for (let i = 0; i < pm.tris.length; i += 1) {
         const t = pm.tris[i];
-        indices[i * 3] = t[0];
-        indices[i * 3 + 1] = t[1];
-        indices[i * 3 + 2] = t[2];
+        const v0 = pm.vertices[t[0]];
+        const v1 = pm.vertices[t[1]];
+        const v2 = pm.vertices[t[2]];
+        if (!v0 || !v1 || !v2) continue;
+        const [x0, y0, z0] = _coordsArr(v0[0], v0[1], v0[2]);
+        const [x1, y1, z1] = _coordsArr(v1[0], v1[1], v1[2]);
+        const [x2, y2, z2] = _coordsArr(v2[0], v2[1], v2[2]);
+        positions[pOff++] = x0; positions[pOff++] = y0; positions[pOff++] = z0;
+        positions[pOff++] = x1; positions[pOff++] = y1; positions[pOff++] = z1;
+        positions[pOff++] = x2; positions[pOff++] = y2; positions[pOff++] = z2;
       }
+      if (pOff === 0) continue;
 
       const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geom.setIndex(new THREE.BufferAttribute(indices, 1));
+      geom.setAttribute('position', new THREE.BufferAttribute(pOff === positions.length ? positions : positions.subarray(0, pOff), 3));
       geom.computeVertexNormals();
 
       if (xray) {
@@ -1041,7 +1043,7 @@ class LuxaViewer {
         if (isFlagged) seeThrough(mesh);
         mesh.userData = { groupName: gName, category: cat };
         this.modelRoot.add(mesh);
-        this._addEdgeLines(geom, tokens, { opacity: 0.30 });
+        this._addEdgeLines(geom, tokens, { opacity: cat === 'frame' ? 0.16 : 0.30 });
         continue;
       }
 
@@ -1060,7 +1062,8 @@ class LuxaViewer {
       const mesh = new THREE.Mesh(geom, mat);
       mesh.userData = { groupName: gName, category: cat };
       this.modelRoot.add(mesh);
-      this._addEdgeLines(geom, tokens, { opacity: dimmed ? 0.14 : 0.45 });
+      const edgeOpacity = cat === 'frame' ? (dimmed ? 0.08 : 0.22) : (dimmed ? 0.14 : 0.45);
+      this._addEdgeLines(geom, tokens, { opacity: edgeOpacity });
     }
   }
 
@@ -1256,7 +1259,6 @@ class LuxaViewer {
     const panelGridCoords = [];
     const excludedLineCoords = [];
 
-    const panelInset = (analysis.frame_elements || []).some((el) => el?.faces?.length) ? 0.15 : 0;
     for (const p of panels) {
       if (!Array.isArray(p.vertices) || p.vertices.length < 3) continue;
 
@@ -1327,13 +1329,9 @@ class LuxaViewer {
       }
       if (xray) isDimmed = true;
 
-      // Panel digeser sedikit ke dalam (tampilan saja) bila model punya rangka: di fasad twisted mullion
-      // lurus sebagian berada di belakang bidang kaca/spandrel (hingga ~9 cm) sehingga tertutup panel buram.
-      // Di Inspeksi tidak terjadi karena kaca di sana tembus. Data hitung tidak tersentuh.
+      // Pakai posisi 3D asli model (tanpa geseran buatan); anti Z-fighting ditangani lewat polygonOffset.
       const vsRaw = p.vertices;
-      const vs = panelInset > 0 && fn
-        ? vsRaw.map((v) => [v[0] - fn[0] * panelInset, v[1] - fn[1] * panelInset, v[2] - fn[2] * panelInset])
-        : vsRaw;
+      const vs = vsRaw;
       const p0 = _coordsArr(vs[0][0], vs[0][1], vs[0][2]);
       const p1 = _coordsArr(vs[1][0], vs[1][1], vs[1][2]);
       const p2 = _coordsArr(vs[2][0], vs[2][1], vs[2][2]);
@@ -1537,7 +1535,8 @@ class LuxaViewer {
       const mesh = new THREE.Mesh(geom, mat);
       mesh.userData = { groupName: el.group_name, category };
       this.modelRoot.add(mesh);
-      this._addEdgeLines(geom, tokens, { opacity: dimmed ? 0.14 : 0.34 });
+      const edgeOpacity = category === 'frame' ? (dimmed ? 0.08 : 0.20) : (dimmed ? 0.14 : 0.34);
+      this._addEdgeLines(geom, tokens, { opacity: edgeOpacity });
     }
   }
 }

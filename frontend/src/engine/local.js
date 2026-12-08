@@ -3,7 +3,7 @@
  * Web Worker (./worker.js) with Pyodide. Model files and configs stay on the user's device
  * (IndexedDB, ./store.js); no request ever carries a model file.
  */
-import { applyRematerial, expandAnalysis, forgetInspect, memoInspect, perfLog, PERF } from './payload.js';
+import { applyRematerial, expandAnalysis, expandInspect, forgetInspect, memoInspect, perfLog, PERF } from './payload.js';
 import * as store from './store.js';
 
 const SAMPLES = {
@@ -219,7 +219,7 @@ export async function inspect(modelId, config, { userAnswers = {}, signal } = {}
     advanced: config?.advanced || {},
     user_answers: userAnswers || {},
   };
-  return memoInspect(modelId, req, () => api('inspect', { model_id: modelId, req }, { signal }));
+  return memoInspect(modelId, req, async () => expandInspect(await api('inspect', { model_id: modelId, req }, { signal })));
 }
 
 export async function analyze(modelId, config, { signal } = {}) {

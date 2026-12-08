@@ -4567,21 +4567,19 @@ def analyze_building_ottv(
             lab_v = new_v
         return lab_v[faces_arr].min(axis=1)
 
-    def _serialize_raw_groups(rg_list: List[RawGroupMesh], max_faces: int = 18000) -> List[Dict[str, Any]]:
-        """Kirim mesh rangka/peneduh/atap ke viewer. Bila melebihi `max_faces`, yang dijarangkan adalah
-        ELEMEN UTUH (komponen terhubung), bukan face, supaya sirip/kotak tidak tampil bolong."""
+    def _serialize_raw_groups(rg_list: List[RawGroupMesh], max_faces: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Kirim mesh rangka/peneduh/atap/konteks utuh ke viewer (display only; hitungan memakai mesh asli).
+        Bawaan `max_faces=None` mengirim 100% utuh tanpa pemotongan/penjarangan; vertex dilas 1 mm agar ringan."""
         out = []
         live = [r for r in rg_list if r.group_name not in params.disabled_groups]
         total_f = sum(len(r.faces) for r in live)
-        stride = int(np.ceil(total_f / max_faces)) if total_f > max_faces else 1
+        stride = int(np.ceil(total_f / max_faces)) if (max_faces and total_f > max_faces) else 1
         for r in live:
             f_arr = np.asarray(r.faces, dtype=np.int64)
             if f_arr.ndim != 2 or len(f_arr) == 0:
                 continue
             # Las vertex per posisi (1 mm): mesh render Rhino/IFC sering tidak berbagi vertex antar face.
-            # Dipakai untuk (a) komponen elemen saat penjarangan, agar batang mullion/transom tidak dibuang
-            # per face sehingga tampil bolong, dan (b) memperkecil data kirim. Viewer menggambar tanpa
-            # indeks (flat), jadi vertex bersama tidak mengubah tampilan.
+            # Memperkecil data kirim biner; viewer menggambar dengan normal datar sehingga sudut tetap tajam.
             vk = np.round(np.asarray(r.vertices, dtype=np.float64) / 1e-3).astype(np.int64)
             uk, weld = np.unique(vk, axis=0, return_inverse=True)
             weld = np.asarray(weld, dtype=np.int64).reshape(-1)
@@ -4591,7 +4589,6 @@ def analyze_building_ottv(
                 uniq, inv = np.unique(comp, return_inverse=True)
                 if len(uniq) >= stride:
                     f_arr = f_arr[(inv % stride) == 0]
-                # Mesh yang menyatu jadi satu/sedikit komponen dikirim utuh: lebih baik berat daripada rusak.
             used = np.unique(f_arr[:, :4] if f_arr.shape[1] >= 4 else f_arr)
             remap = np.full(len(uk), -1, dtype=np.int64)
             remap[used] = np.arange(len(used))
@@ -5065,8 +5062,8 @@ def analyze_building_ottv(
         "recommendations": recommendations,
         "solar_vectors": solar_vectors,
         "panels": panel_records,
-        "frame_elements": _serialize_raw_groups(frame_groups, max_faces=48000),
-        "shading_elements": _serialize_raw_groups(shading_groups, max_faces=48000),
-        "roof_elements": _serialize_raw_groups(roof_groups, max_faces=4000),
-        "context_elements": _serialize_raw_groups(context_groups, max_faces=40000),
+        "frame_elements": _serialize_raw_groups(frame_groups),
+        "shading_elements": _serialize_raw_groups(shading_groups),
+        "roof_elements": _serialize_raw_groups(roof_groups),
+        "context_elements": _serialize_raw_groups(context_groups),
     }

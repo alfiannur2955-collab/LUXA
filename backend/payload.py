@@ -47,9 +47,36 @@ def _b64(arr: np.ndarray) -> str:
 
 
 def encode_mesh(el: Dict[str, Any]) -> Dict[str, Any]:
-    v = np.asarray(el.get("vertices") or [], dtype="<f4").reshape(-1)
-    f = np.asarray(el.get("faces") or [], dtype="<u4").reshape(-1)
+    v_raw = el.get("vertices")
+    f_raw = el.get("faces")
+    v = np.asarray([] if v_raw is None else v_raw, dtype="<f4").reshape(-1)
+    f = np.asarray([] if f_raw is None else f_raw, dtype="<u4").reshape(-1)
     return {"group_name": el.get("group_name"), "encoding": "f32u32-b64", "vertices_b64": _b64(v), "faces_b64": _b64(f)}
+
+
+def encode_preview_mesh(pm: Dict[str, Any]) -> Dict[str, Any]:
+    v_raw = pm.get("vertices")
+    t_raw = pm.get("tris")
+    v = np.asarray([] if v_raw is None else v_raw, dtype="<f4").reshape(-1)
+    t = np.asarray([] if t_raw is None else t_raw, dtype="<u4").reshape(-1)
+    return {
+        "group_id": pm.get("group_id"),
+        "group_name": pm.get("group_name"),
+        "category": pm.get("category"),
+        "enabled": pm.get("enabled"),
+        "encoding": "f32u32-b64",
+        "vertices_b64": _b64(v),
+        "tris_b64": _b64(t),
+    }
+
+
+def slim_inspect(full: Dict[str, Any]) -> Dict[str, Any]:
+    """Hasil inspeksi -> versi ramping dengan preview_meshes biner (tetap 100% utuh tanpa pemotongan face)."""
+    out = {k: v for k, v in full.items() if k != "preview_meshes"}
+    if "preview_meshes" in full:
+        out["preview_meshes"] = [encode_preview_mesh(pm) for pm in (full.get("preview_meshes") or [])]
+    out["payload_format"] = PAYLOAD_FORMAT
+    return out
 
 
 class _Interner:

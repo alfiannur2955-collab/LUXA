@@ -15,7 +15,7 @@ from __future__ import annotations
 import gc
 import os
 import uuid
-from payload import slim_analysis, slim_rematerial
+from payload import slim_analysis, slim_inspect, slim_rematerial
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -221,7 +221,7 @@ def inspect(model_id: str, req: Optional[Dict[str, Any]] = None) -> Dict[str, An
     path, name = _resolve(model_id)
     eff = InspectRequest.model_validate(req) if req else InspectRequest()
     try:
-        return build_staging_inspection_payload(filepath=path, display_filename=name, model_id=model_id, config=eff)
+        return slim_inspect(build_staging_inspection_payload(filepath=path, display_filename=name, model_id=model_id, config=eff))
     except Exception as exc:
         raise EngineError(f"Gagal inspeksi model: {exc}") from exc
 
